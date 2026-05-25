@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Entry Alerts</title>
+
+  <!-- PWA Meta -->
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Entry Alerts" />
+  <meta name="theme-color" content="#07080a" />
+
+  <!-- PWA Manifest inline -->
+  <link rel="manifest" href="manifest.json" />
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; background: #07080a; color: #e8f5e9; font-family: 'IBM Plex Mono', monospace; }
+    input, button, textarea { font-family: 'IBM Plex Mono', monospace; }
+    input::placeholder, textarea::placeholder { color: #2a4a2a; }
+    input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
+
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+    @keyframes shimmer {
+      0% { background-position: -200% 0; }
+      100% { background-position: 200% 0; }
+    }
+
+    #app { max-width: 480px; margin: 0 auto; min-height: 100vh; padding-bottom: 100px; }
+
+    /* ── Header ── */
+    .header {
+      padding: 52px 20px 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+      position: sticky; top: 0;
+      background: #07080a; z-index: 10;
+    }
+    .header-top { display: flex; justify-content: space-between; align-items: flex-start; }
+    .header h1 { margin: 4px 0 0; font-size: 26px; font-weight: 700; color: #e8f5e9; line-height: 1.1; }
+    .header-label { margin: 0; font-size: 10px; letter-spacing: 4px; color: #3a6644; text-transform: uppercase; }
+    .alert-badge {
+      background: #1b5e20; border: 1px solid #4caf50;
+      border-radius: 20px; padding: 6px 16px;
+      display: flex; align-items: center; gap: 6px;
+      animation: pulse 1.5s infinite;
+    }
+    .alert-badge span { font-weight: 700; font-size: 15px; color: #a5d6a7; }
+    .stock-count-badge {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 20px; padding: 6px 14px;
+      font-size: 12px; color: #3a6644;
+    }
+
+    /* ── Status bar ── */
+    .status-bar { display: flex; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+    .live-btn {
+      border-radius: 20px; padding: 5px 12px;
+      display: flex; align-items: center; gap: 6px; cursor: pointer;
+      border: none; font-size: 10px; letter-spacing: 1px;
+    }
+    .live-dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+    .token-btn {
+      margin-left: auto; background: none;
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: 20px; padding: 5px 12px;
+      color: #3a6644; font-size: 10px; cursor: pointer; letter-spacing: 1px;
+    }
+    .status-msg { font-size: 10px; }
+
+    /* ── Range info ── */
+    .range-info { padding: 10px 20px 0; }
+    .range-info p { margin: 0; font-size: 10px; color: #2a4a2a; line-height: 1.6; }
+
+    /* ── Stock list ── */
+    #stock-list { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+    .empty-state { text-align: center; padding: 64px 0; color: #2a4a2a; }
+    .empty-state .empty-icon { font-size: 32px; margin: 0; }
+    .empty-state p { font-size: 13px; margin-top: 12px; }
+    .empty-state small { font-size: 11px; color: #2a3a2a; }
+
+    /* ── Stock row ── */
+    .stock-row {
+      border-radius: 14px; padding: 14px 16px;
+      position: relative; overflow: hidden;
+      transition: all 0.3s ease;
+    }
+    .stock-row.normal {
+      background: rgba(255,255,255,0.02);
+      border: 1px solid rgba(255,255,255,0.04);
+    }
+    .stock-row.near {
+      background: rgba(255,255,255,0.025);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+    .stock-row.alert {
+      background: linear-gradient(135deg, rgba(76,175,80,0.12), rgba(76,175,80,0.04));
+      border: 1px solid rgba(76,175,80,0.35);
+    }
+    .alert-shimmer {
+      position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: linear-gradient(90deg, transparent, #4caf50, transparent);
+      background-size: 200% 100%;
+      animation: shimmer 2s infinite;
+    }
+    .row-inner { display: flex; justify-content: space-between; align-items: flex-start; }
+    .row-left { flex: 1; }
+    .row-right { text-align: right; }
+    .symbol-line { display: flex; align-items: center; gap: 8px; }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .status-dot.alert { background: #4caf50; box-shadow: 0 0 8px #4caf50; animation: pulse 1.2s infinite; }
+    .status-dot.near { background: #29b6f6; }
+    .status-dot.normal { background: #2a3a2a; }
+    .symbol-text { font-weight: 700; font-size: 15px; color: #e8f5e9; letter-spacing: 0.5px; }
+    .entry-badge {
+      background: #4caf50; color: #000; font-size: 9px;
+      font-weight: 800; padding: 2px 8px; border-radius: 20px;
+      letter-spacing: 1px; font-family: sans-serif;
+    }
+    .entry-price-line { margin-top: 8px; padding-left: 15px; }
+    .entry-tap {
+      font-size: 12px; color: #3a6644; cursor: pointer;
+      border-bottom: 1px dashed #2a4a2a;
+    }
+    .entry-edit { display: flex; gap: 8px; align-items: center; }
+    .entry-input {
+      padding: 4px 8px; font-size: 12px; width: 100px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 6px; color: #c8e6c9; outline: none;
+    }
+    .entry-save {
+      background: #1b5e20; border: none; border-radius: 6px;
+      color: #a5d6a7; font-size: 11px; padding: 4px 10px; cursor: pointer;
+    }
+    .ltp { font-weight: 700; font-size: 18px; }
+    .ltp.alert { color: #81c784; }
+    .ltp.normal { color: #c8e6c9; }
+    .diff-line { font-size: 12px; margin-top: 3px; }
+    .diff-pos { color: #ef9a9a; }
+    .diff-neg { color: #81c784; }
+    .diff-away { color: #2a4a2a; margin-left: 4px; }
+    .del-btn {
+      background: none; border: none; color: #2a4a2a;
+      font-size: 18px; cursor: pointer; margin-top: 4px; padding: 0; line-height: 1;
+    }
+
+    /* ── FAB ── */
+    .fab {
+      position: fixed; bottom: 32px; right: 24px;
+      width: 56px; height: 56px; border-radius: 50%;
+      background: #1b5e20; border: 1px solid #4caf50;
+      font-size: 28px; color: #a5d6a7; font-weight: 700;
+      cursor: pointer; box-shadow: 0 4px 24px rgba(76,175,80,0.3);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 50;
+    }
+
+    /* ── Modal overlay ── */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.9);
+      display: flex; align-items: flex-end; z-index: 200;
+    }
+    .sheet {
+      background: #0d100e; border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 20px 20px 0 0; padding: 24px 24px 48px;
+      width: 100%;
+    }
+    .sheet-handle { width: 36px; height: 3px; background: #2a3a2a; border-radius: 2px; margin: 0 auto 22px; }
+    .sheet-title { margin: 0 0 18px; font-size: 15px; font-weight: 700; color: #c8e6c9; }
+    .sheet-input {
+      width: 100%; padding: 13px 14px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 10px; color: #c8e6c9;
+      font-size: 13px; outline: none; display: block;
+    }
+    .sheet-input + .sheet-input { margin-top: 10px; }
+    .sheet-err { color: #ef9a9a; font-size: 11px; margin: 8px 0 0; }
+    .sheet-btn {
+      width: 100%; padding: 14px; margin-top: 18px;
+      background: #1b5e20; border: none; border-radius: 10px;
+      color: #a5d6a7; font-weight: 700; font-size: 14px; cursor: pointer;
+    }
+    .sheet-btn.secondary {
+      background: rgba(255,255,255,0.04); color: #556; margin-top: 10px;
+    }
+    .sheet-row { display: flex; gap: 10px; }
+    .sheet-row .sheet-btn { margin-top: 0; }
+    textarea.sheet-input { resize: none; line-break: anywhere; font-size: 12px; color: #a5d6a7; }
+
+    /* ── Token setup ── */
+    #token-screen {
+      min-height: 100vh; background: #07080a;
+      padding: 56px 24px 40px; display: none; flex-direction: column;
+    }
+    .setup-step {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: 12px; padding: 14px 16px;
+      display: flex; gap: 14px; align-items: flex-start;
+      margin-bottom: 12px;
+    }
+    .setup-step-icon { font-size: 22px; flex-shrink: 0; margin-top: 2px; }
+    .setup-step-title { margin: 0; font-size: 13px; font-weight: 700; color: #c8e6c9; }
+    .setup-step-desc { margin: 4px 0 0; font-size: 12px; color: #4a6b4e; line-height: 1.6; }
+  </style>
+</head>
+<body>
+
+<!-- Token Setup Screen -->
+<div id="token-screen">
+  <p style="margin:0;font-size:10px;letter-spacing:4px;color:#3a6644;text-transform:uppercase">NSE · ENTRY ALERTS</p>
+  <h1 style="margin:8px 0 0;font-size:28px;font-weight:700;color:#e8f5e9;line-height:1.1">Connect<br>Zerodha</h1>
+
+  <div id="setup-intro">
+    <p style="color:#5a7a5e;font-size:13px;line-height:1.7;margin:20px 0 24px">
+      This app uses your Kite session token to fetch live NSE prices.<br>Paste it once every morning — takes 30 seconds.
+    </p>
+    <div class="setup-step">
+      <span class="setup-step-icon">🌐</span>
+      <div>
+        <p class="setup-step-title">Open Kite in Chrome</p>
+        <p class="setup-step-desc">Go to kite.zerodha.com and log in normally.</p>
+      </div>
+    </div>
+    <div class="setup-step">
+      <span class="setup-step-icon">⋮</span>
+      <div>
+        <p class="setup-step-title">Open Developer Tools</p>
+        <p class="setup-step-desc">Tap Chrome menu (⋮) → More tools → Developer tools. Then tap the "Application" tab.</p>
+      </div>
+    </div>
+    <div class="setup-step">
+      <span class="setup-step-icon">🍪</span>
+      <div>
+        <p class="setup-step-title">Find the Cookie</p>
+        <p class="setup-step-desc">In DevTools: Application → Cookies → https://kite.zerodha.com</p>
+      </div>
+    </div>
+    <div class="setup-step">
+      <span class="setup-step-icon">🔑</span>
+      <div>
+        <p class="setup-step-title">Copy enc_token</p>
+        <p class="setup-step-desc">Find the cookie named "enc_token" and copy its full Value string.</p>
+      </div>
+    </div>
+    <button class="sheet-btn" style="margin-top:8px" onclick="showTokenInput()">I have my enc_token →</button>
+  </div>
+
+  <div id="setup-input" style="display:none">
+    <p style="color:#5a7a5e;font-size:13px;margin:20px 0 16px">Paste your enc_token below. Stored only on your device.</p>
+    <textarea id="token-input" class="sheet-input" rows="5" placeholder="Paste enc_token here..."></textarea>
+    <div class="sheet-row" style="margin-top:14px">
+      <button class="sheet-btn secondary" onclick="showTokenIntro()">← Back</button>
+      <button class="sheet-btn" style="flex:2;margin-top:0" onclick="saveToken()">Save &amp; Start</button>
+    </div>
+  </div>
+</div>
+
+<!-- Main App -->
+<div id="app" style="display:none">
+  <div class="header">
+    <div class="header-top">
+      <div>
+        <p class="header-label">Zerodha · NSE Live</p>
+        <h1>Entry Alerts</h1>
+      </div>
+      <div id="header-badge"></div>
+    </div>
+    <div class="status-bar">
+      <button class="live-btn" id="live-btn" onclick="toggleLive()"></button>
+      <span class="status-msg" id="status-msg"></span>
+      <button class="token-btn" onclick="showTokenScreen()">🔑 UPDATE TOKEN</button>
+    </div>
+  </div>
+
+  <div class="range-info">
+    <p>🟢 Alert ≤ ₹0.50 &nbsp;·&nbsp; 🔵 Near ≤ ₹2.00 &nbsp;·&nbsp; Refreshes every 5s &nbsp;·&nbsp; Tap entry price to edit</p>
+  </div>
+
+  <div id="stock-list"></div>
+
+  <button class="fab" onclick="openAddModal()">+</button>
+</div>
+
+<!-- Add Stock Modal -->
+<div class="overlay" id="add-modal" style="display:none" onclick="closeAddModal()">
+  <div class="sheet" onclick="event.stopPropagation()">
+    <div class="sheet-handle"></div>
+    <p class="sheet-title">Add Stock</p>
+    <input type="text" id="add-symbol" class="sheet-input" placeholder="NSE Symbol  e.g. SBIN" oninput="this.value=this.value.toUpperCase()" />
+    <input type="number" id="add-entry" class="sheet-input" placeholder="Entry Price (₹)" />
+    <p class="sheet-err" id="add-err"></p>
+    <button class="sheet-btn" onclick="addStock()">ADD TO WATCHLIST</button>
+  </div>
+</div>
+
+<script>
+// ─── State ────────────────────────────────────────────────────────────────────
+let stocks = [];
+let prices = {};
+let encToken = null;
+let isLive = true;
+let intervalId = null;
+let lastUpdate = null;
+const ALERT_RANGE = 0.5;
+const NEAR_RANGE = 2.0;
+const REFRESH_MS = 5000;
+const LS_TOKEN = 'ea_enc_token';
+const LS_STOCKS = 'ea_stocks';
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+window.addEventListener('load', () => {
+  encToken = localStorage.getItem(LS_TOKEN);
+  try { stocks = JSON.parse(localStorage.getItem(LS_STOCKS)) || []; } catch { stocks = []; }
+  if (!encToken) {
+    showTokenScreen();
+  } else {
+    showApp();
+  }
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+});
+
+// ─── Screen switching ─────────────────────────────────────────────────────────
+function showTokenScreen() {
+  document.getElementById('token-screen').style.display = 'flex';
+  document.getElementById('app').style.display = 'none';
+  showTokenIntro();
+  stopLive();
+}
+function showApp() {
+  document.getElementById('token-screen').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  renderList();
+  renderLiveBtn();
+  startLive();
+}
+function showTokenIntro() {
+  document.getElementById('setup-intro').style.display = 'block';
+  document.getElementById('setup-input').style.display = 'none';
+}
+function showTokenInput() {
+  document.getElementById('setup-intro').style.display = 'none';
+  document.getElementById('setup-input').style.display = 'block';
+  setTimeout(() => document.getElementById('token-input').focus(), 100);
+}
+function saveToken() {
+  const t = document.getElementById('token-input').value.trim();
+  if (!t) return;
+  encToken = t;
+  localStorage.setItem(LS_TOKEN, t);
+  showApp();
+}
+
+// ─── Fetch prices ─────────────────────────────────────────────────────────────
+async function fetchPrices() {
+  if (!encToken || stocks.length === 0) return;
+  setStatus('fetching');
+  const instruments = stocks.map(s => `NSE:${s.symbol}`);
+  const qs = instruments.map(i => `i=${encodeURIComponent(i)}`).join('&');
+  try {
+    const res = await fetch(`https://api.kite.trade/quote?${qs}`, {
+      headers: { 'Authorization': `enctoken ${encToken}`, 'X-Kite-Version': '3' }
+    });
+    if (res.status === 403 || res.status === 401) {
+      setStatus('error', 'Token expired — tap 🔑 to update');
+      stopLive();
+      return;
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    if (json.status !== 'success') throw new Error(json.message || 'Kite error');
+    Object.entries(json.data).forEach(([key, val]) => {
+      const sym = key.replace('NSE:', '');
+      prices[sym] = val.last_price;
+    });
+    lastUpdate = new Date();
+    setStatus('ok');
+    renderList();
+    renderBadge();
+  } catch (e) {
+    setStatus('error', e.message);
+  }
+}
+
+// ─── Live toggle ──────────────────────────────────────────────────────────────
+function startLive() {
+  isLive = true;
+  fetchPrices();
+  intervalId = setInterval(fetchPrices, REFRESH_MS);
+  renderLiveBtn();
+}
+function stopLive() {
+  isLive = false;
+  clearInterval(intervalId);
+  renderLiveBtn();
+}
+function toggleLive() {
+  isLive ? stopLive() : startLive();
+}
+
+// ─── Status ───────────────────────────────────────────────────────────────────
+function setStatus(type, msg) {
+  const el = document.getElementById('status-msg');
+  if (type === 'ok') {
+    const t = lastUpdate ? lastUpdate.toLocaleTimeString('en-IN', {hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '';
+    el.style.color = '#3a6644';
+    el.textContent = `✓ ${t}`;
+  } else if (type === 'fetching') {
+    el.style.color = '#3a6644';
+    el.textContent = 'fetching...';
+  } else if (type === 'error') {
+    el.style.color = '#ef9a9a';
+    el.textContent = `⚠ ${msg}`;
+  } else {
+    el.textContent = '';
+  }
+}
+
+// ─── Render live button ───────────────────────────────────────────────────────
+function renderLiveBtn() {
+  const btn = document.getElementById('live-btn');
+  btn.style.background = isLive ? 'rgba(76,175,80,0.1)' : 'rgba(255,255,255,0.04)';
+  btn.style.border = isLive ? '1px solid rgba(76,175,80,0.25)' : '1px solid rgba(255,255,255,0.07)';
+  btn.innerHTML = `
+    <span class="live-dot" style="background:${isLive ? '#4caf50' : '#2a3a2a'};animation:${isLive ? 'pulse 2s infinite' : 'none'}"></span>
+    <span style="color:${isLive ? '#4caf50' : '#3a4a3a'}">${isLive ? 'LIVE' : 'PAUSED'}</span>
+  `;
+}
+
+// ─── Render badge ─────────────────────────────────────────────────────────────
+function renderBadge() {
+  const alertCount = stocks.filter(s => {
+    const ltp = prices[s.symbol];
+    return ltp !== undefined && Math.abs(ltp - s.entryPrice) <= ALERT_RANGE;
+  }).length;
+  const el = document.getElementById('header-badge');
+  if (alertCount > 0) {
+    el.innerHTML = `<div class="alert-badge"><span>🔔</span><span>${alertCount} ALERT${alertCount > 1 ? 'S' : ''}</span></div>`;
+  } else {
+    el.innerHTML = `<div class="stock-count-badge">${stocks.length} stock${stocks.length !== 1 ? 's' : ''}</div>`;
+  }
+}
+
+// ─── Render stock list ────────────────────────────────────────────────────────
+function renderList() {
+  renderBadge();
+  const container = document.getElementById('stock-list');
+  if (stocks.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <p class="empty-icon">📋</p>
+        <p>Watchlist is empty</p>
+        <small>Tap + to add your first stock</small>
+      </div>`;
+    return;
+  }
+  // Sort: closest to entry first
+  const sorted = [...stocks].sort((a, b) => {
+    const adA = prices[a.symbol] !== undefined ? Math.abs(prices[a.symbol] - a.entryPrice) : 9999;
+    const adB = prices[b.symbol] !== undefined ? Math.abs(prices[b.symbol] - b.entryPrice) : 9999;
+    return adA - adB;
+  });
+  container.innerHTML = sorted.map(s => rowHTML(s)).join('');
+}
+
+function rowHTML(s) {
+  const ltp = prices[s.symbol];
+  const hasltp = ltp !== undefined;
+  const d = hasltp ? ltp - s.entryPrice : null;
+  const ad = d !== null ? Math.abs(d) : null;
+  const isAlert = ad !== null && ad <= ALERT_RANGE;
+  const isNear = ad !== null && ad <= NEAR_RANGE && !isAlert;
+  const cls = isAlert ? 'alert' : isNear ? 'near' : 'normal';
+  const dotCls = isAlert ? 'alert' : isNear ? 'near' : 'normal';
+  const ltpColor = isAlert ? 'alert' : 'normal';
+  const diffColor = d === null ? '' : d > 0 ? 'diff-pos' : 'diff-neg';
+
+  return `
+    <div class="stock-row ${cls}" id="row-${s.symbol}">
+      ${isAlert ? '<div class="alert-shimmer"></div>' : ''}
+      <div class="row-inner">
+        <div class="row-left">
+          <div class="symbol-line">
+            <span class="status-dot ${dotCls}"></span>
+            <span class="symbol-text">${s.symbol}</span>
+            ${isAlert ? '<span class="entry-badge">ENTRY ZONE</span>' : ''}
+          </div>
+          <div class="entry-price-line">
+            <span class="entry-tap" onclick="startEdit('${s.symbol}')">Entry ₹${s.entryPrice.toFixed(2)} ✎</span>
+            <div class="entry-edit" id="edit-${s.symbol}" style="display:none">
+              <input class="entry-input" type="number" id="einput-${s.symbol}" value="${s.entryPrice}" />
+              <button class="entry-save" onclick="saveEdit('${s.symbol}')">✓</button>
+            </div>
+          </div>
+        </div>
+        <div class="row-right">
+          <div class="ltp ${ltpColor}">${hasltp ? '₹' + ltp.toFixed(2) : '—'}</div>
+          ${d !== null ? `
+            <div class="diff-line">
+              <span class="${diffColor}">${d > 0 ? '+' : ''}${d.toFixed(2)}</span>
+              <span class="diff-away">(${ad.toFixed(2)} away)</span>
+            </div>` : ''}
+          <button class="del-btn" onclick="deleteStock('${s.symbol}')">×</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+// ─── Inline edit entry price ──────────────────────────────────────────────────
+function startEdit(sym) {
+  document.querySelector(`#row-${sym} .entry-tap`).style.display = 'none';
+  document.getElementById(`edit-${sym}`).style.display = 'flex';
+  document.getElementById(`einput-${sym}`).focus();
+}
+function saveEdit(sym) {
+  const v = parseFloat(document.getElementById(`einput-${sym}`).value);
+  if (!isNaN(v)) {
+    stocks = stocks.map(s => s.symbol === sym ? { ...s, entryPrice: parseFloat(v.toFixed(2)) } : s);
+    localStorage.setItem(LS_STOCKS, JSON.stringify(stocks));
+  }
+  renderList();
+}
+
+// ─── Add stock ────────────────────────────────────────────────────────────────
+function openAddModal() {
+  document.getElementById('add-modal').style.display = 'flex';
+  document.getElementById('add-symbol').value = '';
+  document.getElementById('add-entry').value = '';
+  document.getElementById('add-err').textContent = '';
+  setTimeout(() => document.getElementById('add-symbol').focus(), 100);
+}
+function closeAddModal() {
+  document.getElementById('add-modal').style.display = 'none';
+}
+function addStock() {
+  const sym = document.getElementById('add-symbol').value.trim().toUpperCase();
+  const entry = parseFloat(document.getElementById('add-entry').value);
+  if (!sym) { document.getElementById('add-err').textContent = 'Enter NSE symbol'; return; }
+  if (isNaN(entry)) { document.getElementById('add-err').textContent = 'Enter valid entry price'; return; }
+  if (stocks.find(s => s.symbol === sym)) { document.getElementById('add-err').textContent = 'Already in watchlist'; return; }
+  stocks.push({ symbol: sym, entryPrice: parseFloat(entry.toFixed(2)) });
+  localStorage.setItem(LS_STOCKS, JSON.stringify(stocks));
+  closeAddModal();
+  renderList();
+  fetchPrices();
+}
+
+// ─── Delete stock ─────────────────────────────────────────────────────────────
+function deleteStock(sym) {
+  stocks = stocks.filter(s => s.symbol !== sym);
+  delete prices[sym];
+  localStorage.setItem(LS_STOCKS, JSON.stringify(stocks));
+  renderList();
+}
+
+// ─── Enter key on inputs ──────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    if (document.getElementById('add-modal').style.display !== 'none') addStock();
+    if (document.getElementById('setup-input').style.display !== 'none') saveToken();
+  }
+});
+</script>
+</body>
+</html>
